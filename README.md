@@ -26,6 +26,24 @@ Acha o negócio, gera a prévia, conversa no WhatsApp, rastreia o clique e cobra
 
 </div>
 
+## ✨ Alterações neste fork (`Kauasousadev/garimpo`)
+
+Este fork mantém compatibilidade com o projeto original ([`matheusmongarde/garimpo`](https://github.com/matheusmongarde/garimpo)) e adiciona customizações voltadas para prospecção local, fechamento com contrato e operação em Brasília (DF):
+
+- **Verificador gratuito de domínio próprio e Instagram (`DuckDuckGo`):**
+  - Novo módulo [`src/lib/verificar-site.ts`](src/lib/verificar-site.ts) e endpoint `POST /api/v1/negocios/[id]/verificar-site`.
+  - Para perfis do Google Maps sem site cadastrado (ou com Linktree/Beacons na bio), pesquisa gratuitamente via DuckDuckGo, extrai links de agregadores e valida se o domínio pertence ao lead cruzando telefone/WhatsApp, `@instagram`, nome e cidade.
+- **Fluxo de Contrato Digital + Aceite no Pagamento:**
+  - Nova rota `/pagar/[token]/contrato` com aceite registrado, impressão/PDF ([`src/lib/contrato.ts`](src/lib/contrato.ts)) e documentação em [`docs/FLUXO-CONTRATO-E-PAGAMENTO.md`](docs/FLUXO-CONTRATO-E-PAGAMENTO.md).
+  - Nova skill [`skills/09-link-pagamento-e-contrato/SKILL.md`](skills/09-link-pagamento-e-contrato/SKILL.md).
+- **Novos modelos de prévia HTML e editor de prévia:**
+  - Biblioteca expandida de modelos autocontidos ([`src/lib/modelos-extras.ts`](src/lib/modelos-extras.ts), [`modelos-completos.ts`](src/lib/modelos-completos.ts), [`modelos-editorial.ts`](src/lib/modelos-editorial.ts), [`lp-blocos.ts`](src/lib/lp-blocos.ts)) com assets locais em `public/modelos/` (Gastronomia, Estética, Nutrição Clínica, Barbearia, Academia, Arquitetura e Petshop).
+  - Editor de prévia no painel ([`src/components/editar-previa.tsx`](src/components/editar-previa.tsx)) e skill `.agents/skills/criar-modelo/` com referências de direção de arte.
+- **Skills de vendas modularizadas + Playbooks de Brasília (DF):**
+  - Skills `00` a `07` reorganizadas com arquivos de referência sob demanda em `references/`.
+  - Playbook comercial dos 5 nichos prioritários em Brasília ([`skills/03-negociacao-whatsapp/references/playbooks-5-nichos-bsb.md`](skills/03-negociacao-whatsapp/references/playbooks-5-nichos-bsb.md)) com dores, pontos a melhorar, gatilhos locais e perguntas NEPQ.
+- **Ajustes operacionais:** melhorias no Rastro, mapa de calor, publicação no Cloudflare Pages, travas, lista negra e agente de IA.
+
 ## 🚧 Pedágio
 
 O Garimpo é grátis para sempre. O pedágio não custa nada, só faz isso aqui antes de instalar:
