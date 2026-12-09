@@ -12,6 +12,7 @@ import { registrarEvento } from "@/lib/negocios";
 import { inicioDoDia } from "@/lib/regras";
 import { vozLigada } from "@/lib/voz";
 import { lerAgente } from "@/lib/ia/config";
+import { resumoPorPrevia } from "@/lib/rastreamento";
 
 /**
  * A IA que responde as conversas (issue #2). Quando chega uma resposta humana:
@@ -88,16 +89,42 @@ async function responder(negocioId: string, o: { eventoId?: string; veioDeAudio?
     if (tv.iaPorDia.ligado && hojeTotal >= cfg.limiteDia) return nota(negocioId, `IA parou: limite de ${cfg.limiteDia} mensagens por dia.`);
   }
 
-  const sistema = await montarSistema(cfg.instrucoes);
   const conversa = [...n.eventos].reverse();
+  const mensagensReais = conversa.filter((e) => e.tipo === "MENSAGEM_ENVIADA" || e.tipo === "RESPOSTA_RECEBIDA");
+  const ultimaMsg = mensagensReais[mensagensReais.length - 1];
+  const ehPrimeiraMensagem = !mensagensReais.some((e) => e.tipo === "MENSAGEM_ENVIADA");
+  const horasDesdeUltima = ultimaMsg ? (Date.now() - ultimaMsg.criadoEm.getTime()) / 3_600_000 : 0;
+  const ehFollowUp = !ehPrimeiraMensagem && ultimaMsg?.tipo === "MENSAGEM_ENVIADA" && horasDesdeUltima >= 24;
+  const momento: MomentoConversa = ehPrimeiraMensagem ? "abertura" : ehFollowUp ? "followup" : "negociacao";
+
+  const sistema = await montarSistema(cfg.instrucoes, momento);
   const historico = conversa
     .map((e) => {
       const quem = e.tipo === "NOTA" ? "[nota interna]" : e.tipo === "MENSAGEM_ENVIADA" ? "NÓS" : "LEAD";
       const txt = e.midia === "audio" ? `(áudio) ${e.transcricao ?? "[sem transcrição]"}` : e.texto;
-      return `${quem}${e.automatica ? " (resposta automática)" : ""}: ${txt}`;
+      return `${quem}${e.automatica ? " (resposta automática)" : ""} [${tempoRelativo(e.criadoEm)}]: ${txt}`;
     })
     .join("\n");
   const base = (await configGeral()).appUrl || process.env.APP_URL || "";
+  const previaRecente = n.previas[0];
+  const linkPrevia =
+    previaRecente?.linkPublico ||
+    (previaRecente && base && !/localhost|127\.0\.0\.1/i.test(base) ? `${base.replace(/\/+$/, "")}/p/${previaRecente.slug}` : "");
+  const rastreioPrevia = previaRecente ? (await resumoPorPrevia([previaRecente.id])).get(previaRecente.id) : undefined;
+  const visitasTotal = Math.max(previaRecente?.visitas ?? 0, rastreioPrevia?.visitas ?? 0);
+  const engajamentoPrevia = previaRecente
+    ? visitasTotal > 0
+      ? [
+          `Engajamento na prévia: ${visitasTotal} ${visitasTotal === 1 ? "visita" : "visitas"}`,
+          (rastreioPrevia?.ultimo ?? previaRecente.vistaEm) && `última ${tempoRelativo((rastreioPrevia?.ultimo ?? previaRecente.vistaEm)!)}`,
+          rastreioPrevia?.rolagemMedia !== null && rastreioPrevia?.rolagemMedia !== undefined && `rolagem média ${rastreioPrevia.rolagemMedia}%`,
+          rastreioPrevia?.tempoMedio !== null && rastreioPrevia?.tempoMedio !== undefined && `tempo médio ${rastreioPrevia.tempoMedio}s`,
+          rastreioPrevia && rastreioPrevia.contatos > 0 && `${rastreioPrevia.contatos} ${rastreioPrevia.contatos === 1 ? "clique" : "cliques"} em contato`,
+        ]
+          .filter(Boolean)
+          .join(", ")
+      : "Engajamento na prévia: gerada, ainda não foi aberta pelo lead."
+    : "";
   const ficha = [
     `Negócio: ${n.nome}`,
     n.categoria && `Categoria: ${n.categoria}`,
@@ -106,8 +133,10 @@ async function responder(negocioId: string, o: { eventoId?: string; veioDeAudio?
     n.site ? `Site: ${n.site}` : "Não tem site próprio.",
     n.instagram && `Instagram: ${n.instagram}`,
     `Etapa: ${NOME_ETAPA[n.etapa as Etapa] ?? n.etapa}`,
+    `Momento da conversa: ${momento === "abertura" ? "1ª abordagem fria (PROIBIDO mandar link ou preço)" : momento === "followup" ? `Follow-up (${Math.round(horasDesdeUltima)}h sem resposta do lead)` : "Negociação ativa (lead já respondeu)"}`,
     n.observacoes && `Observações: ${n.observacoes}`,
-    n.previas[0] && base && `Prévia pronta: ${base.replace(/\/+$/, "")}/p/${n.previas[0].slug}`,
+    linkPrevia && (ehPrimeiraMensagem ? `Prévia pronta (NÃO envie este link na 1ª mensagem; espere o lead autorizar): ${linkPrevia}` : `Prévia pronta: ${linkPrevia}`),
+    engajamentoPrevia,
   ]
     .filter(Boolean)
     .join("\n");
@@ -143,6 +172,21 @@ async function responder(negocioId: string, o: { eventoId?: string; veioDeAudio?
       return { feito: "aguardar", mensagem: d.nota ?? "IA decidiu esperar." };
     }
     const texto = d.mensagem.trim().slice(0, 1500);
+    // Travas determinísticas da 1ª abordagem (quando o dono não deu ordem explícita em contrário):
+    // zero URL (protege o chip contra bloqueio) e mensagem curta (máx. 4 linhas / 420 chars).
+    if (ehPrimeiraMensagem && !o.instrucao) {
+      if (/https?:\/\/|www\.|\.pages\.dev\b/i.test(texto)) {
+        ultimaFalha = "primeira mensagem continha link";
+        pedido += `\n\nSua mensagem continha um link na primeira abordagem. É PROIBIDO enviar link na primeira mensagem. Reescreva sem nenhum link, apenas pedindo permissão para mostrar.`;
+        continue;
+      }
+      const linhas = texto.split(/\n+/).filter((l) => l.trim().length > 0).length;
+      if (linhas > 4 || texto.length > 420) {
+        ultimaFalha = "primeira mensagem longa demais";
+        pedido += `\n\nSua mensagem ficou longa demais para primeira abordagem (${linhas} linhas, ${texto.length} caracteres). Reescreva em no máximo 3 linhas curtas (até 350 caracteres).`;
+        continue;
+      }
+    }
     const lista = await checarTexto(texto);
     if (!lista.ok) {
       ultimaFalha = `lista negra: ${lista.violacoes.map((v) => `"${v.trecho}"`).join(", ")}`;
@@ -188,34 +232,83 @@ function lerDecisao(t: string): Decisao | null {
   }
 }
 
-async function montarSistema(instrucoes: string) {
+type MomentoConversa = "abertura" | "followup" | "negociacao";
+
+/** Skills técnicas/API que não servem para conversar com o cliente no WhatsApp. */
+const SKILLS_TECNICAS = new Set(["00-operador-garimpo", "08-arquitetura-operacao-24-7"]);
+
+/** Prioridade de skills por momento da conversa (evita truncar a skill principal). */
+const SKILLS_POR_MOMENTO: Record<MomentoConversa, string[]> = {
+  abertura: ["01-prospeccao-fria", "02-pesquisa-de-lead", "07-psicologia-por-perfil", "06-lista-negra-e-governanca"],
+  followup: ["05-follow-up-e-reconquista", "03-negociacao-whatsapp", "07-psicologia-por-perfil", "06-lista-negra-e-governanca"],
+  negociacao: ["03-negociacao-whatsapp", "04-quebra-de-objecoes", "07-psicologia-por-perfil", "06-lista-negra-e-governanca"],
+};
+
+function tempoRelativo(data: Date): string {
+  const diffMin = Math.max(0, Math.round((Date.now() - data.getTime()) / 60_000));
+  if (diffMin < 2) return "agora";
+  if (diffMin < 60) return `há ${diffMin} min`;
+  const h = Math.round(diffMin / 60);
+  if (h < 24) return `há ${h}h`;
+  const d = Math.round(h / 24);
+  return d === 1 ? "há 1 dia" : `há ${d} dias`;
+}
+
+async function montarSistema(instrucoes: string, momento: MomentoConversa) {
   const { configOferta } = await import("@/lib/config");
   const { ofertaParaIa } = await import("@/lib/oferta");
   const oferta = ofertaParaIa(await configOferta());
-  const [skills, itens] = await Promise.all([
-    db.skill.findMany({ where: { ativa: true }, select: { nome: true, conteudo: true }, orderBy: { slug: "asc" } }),
+  const [todasSkills, itens] = await Promise.all([
+    db.skill.findMany({ where: { ativa: true }, select: { slug: true, nome: true, conteudo: true }, orderBy: { slug: "asc" } }),
     db.itemListaNegra.findMany({ where: { ativo: true } }),
   ]);
   const proibidos = itens.filter((i) => i.tipo !== "REGRA" && i.tipo !== "REGEX").map((i) => `"${i.termo}"`);
   const regras = itens.filter((i) => i.tipo === "REGRA").map((i) => `- ${i.termo}`);
-  // Skills inteiras são longas: cada uma entra cortada e o manual todo tem teto,
-  // para cada resposta custar centavos, não reais.
-  const porSkill = Math.max(1200, Math.floor(18_000 / Math.max(1, skills.length)));
-  const manual = skills.map((s) => `### ${s.nome}\n${s.conteudo.replace(/^---[\s\S]*?---\s*/, "").slice(0, porSkill)}`).join("\n\n").slice(0, 18_000);
+
+  // Seleciona apenas as skills relevantes para este momento + skills customizadas do dono,
+  // excluindo manuais de API/infra (00 e 08) para não desperdiçar contexto nem truncar a negociação.
+  const permitidasPadrao = new Set(SKILLS_POR_MOMENTO[momento]);
+  const skills = todasSkills.filter((s) => {
+    if (SKILLS_TECNICAS.has(s.slug)) return false;
+    if (/^0[0-8]-/.test(s.slug)) return permitidasPadrao.has(s.slug);
+    return true;
+  });
+  const ordem = SKILLS_POR_MOMENTO[momento];
+  skills.sort((a, b) => {
+    const ia = ordem.indexOf(a.slug);
+    const ib = ordem.indexOf(b.slug);
+    if (ia === -1 && ib === -1) return a.slug.localeCompare(b.slug);
+    if (ia === -1) return 1;
+    if (ib === -1) return -1;
+    return ia - ib;
+  });
+
+  const TETO_MANUAL = 28_000;
+  const limpas = skills.map((s) => ({ nome: s.nome, corpo: s.conteudo.replace(/^---[\s\S]*?---\s*/, "").trim() }));
+  const totalChars = limpas.reduce((acc, s) => acc + s.corpo.length, 0);
+  const manual = limpas
+    .map((s) => {
+      const limite = totalChars <= TETO_MANUAL ? s.corpo.length : Math.max(2500, Math.floor((s.corpo.length / totalChars) * TETO_MANUAL));
+      return `### ${s.nome}\n${s.corpo.slice(0, limite)}`;
+    })
+    .join("\n\n")
+    .slice(0, TETO_MANUAL + 1500);
   return `Você é quem conversa no WhatsApp em nome do dono deste sistema de prospecção. Você escreve como uma pessoa brasileira escreve no WhatsApp: curto, direto, simpático, sem cara de robô, sem emoji em excesso, sem markdown, sem travessão.
 
 O QUE O DONO VENDE / COMO QUER QUE VOCÊ AJA
 ${oferta}
-${instrucoes || "(o dono não escreveu instruções; seja breve e leve a conversa para uma ligação ou para mostrar a prévia)"}
+${instrucoes || "(o dono não escreveu instruções; seja breve e leve a conversa para mostrar a prévia e fechar pelo próprio WhatsApp)"}
 
 REGRAS DE ESCRITA (obrigatórias)
 ${regras.join("\n") || "- Mensagens de no máximo 3 linhas."}
 - Nunca use: ${proibidos.join(", ") || "(nada cadastrado)"}.
 - Nunca invente preço, prazo ou promessa que não esteja nas instruções.
 - Se o lead mandou áudio, você recebe a transcrição: responda ao que ele disse, sem comentar que era áudio.
+- Evite ligação ou reunião por vídeo: nunca sugira ligação; conduza e feche a conversa pelo próprio WhatsApp.
 
 QUANDO NÃO RESPONDER
 - Pediu para falar com uma pessoa, ficou bravo, fez pergunta que você não sabe responder com segurança, ou quer fechar/pagar: acao "humano".
+- Se o cliente pedir ou insistir em fazer uma ligação/call: não combine horário nem prometa ligar; devolva acao "humano" com uma nota avisando o dono antes.
 - A última mensagem não pede resposta (ex.: "ok", "👍" depois de você já ter combinado algo): acao "aguardar".
 
 MANUAL DO DONO (skills)

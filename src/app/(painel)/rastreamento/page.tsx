@@ -170,7 +170,7 @@ export default async function Rastreamento({ searchParams }: { searchParams: Pro
                 <MousePointerClick className="h-4 w-4 text-tinta-3" /> Mapa de calor
               </h3>
               {typeof html === "string" ? (
-                <MapaCalor html={html} cliques={cliques.map((c) => ({ x: c.x ?? 0, y: c.y ?? 0, largura: c.largura }))} />
+                <MapaCalor key={sel.id} html={html} cliques={cliques.map((c) => ({ x: c.x ?? 0, y: c.y ?? 0, largura: c.largura }))} />
               ) : (
                 <p className="text-[14px] text-tinta-3">Esta prévia expirou: os números ficam, mas a página não está mais no ar para desenhar o calor.</p>
               )}

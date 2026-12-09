@@ -21,7 +21,7 @@ Toda chamada leva `Authorization: Bearer <SUA_CHAVE>`. Dinheiro sempre em centav
 3. **Pesquisar antes de abordar** (skill 02). Anote o que achou: `POST /api/v1/negocios/{id}/notas`.
 4. **Gerar a prévia.** `GET /api/v1/modelos` → escolha o modelo que combina com o nicho → `POST /api/v1/previas { negocioId, modeloId, valores }`. Use o `link` devolvido.
 5. **Primeira mensagem** (skill 01): curta, sem pitch, sem preço. Envie por `POST /api/v1/conversas/enviar`. Respeite o 409: o sistema espaça as primeiras mensagens sozinho.
-6. **Fechou?** `POST /api/v1/cobrancas { titulo, valor, negocioId, email }` e mande o `link`. Quando pagar, o negócio vai para Fechado sozinho.
+6. **Fechou?** `POST /api/v1/cobrancas { titulo, valor, negocioId, nomeCliente, email }` e mande o `link` (veja a skill `09-link-pagamento-e-contrato`: o cliente aceita o contrato digital na própria página antes de liberar o Pix/cartão). Quando pagar, o negócio vai para Fechado sozinho.
 7. **Não quis?** `POST /api/v1/negocios/{id}/etapa { "etapa": "DESCARTADO", "motivo": "sem_interesse" }`.
 
 ## Erros do envio (409) e o que fazer

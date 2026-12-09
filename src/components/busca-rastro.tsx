@@ -53,7 +53,7 @@ export function BuscaRastro() {
   const [cidade, setCidade] = useState("");
   const [termo, setTermo] = useState("");
   const [limite, setLimite] = useState("5");
-  const [semSite, setSemSite] = useState(false);
+  const [semSite, setSemSite] = useState(true);
   return (
     <form action={buscar}>
       <div className="caixa p-2">
@@ -173,6 +173,7 @@ function Cartao({ lugar, cidade }: { lugar: Lugar & { jaTem: boolean }; cidade: 
   const celular = !!lugar.telefone && /9\d{4}[-\s]?\d{4}/.test(lugar.telefone);
   const site = classificarSite(lugar.site);
   const quente = site.tipo !== "proprio" && (lugar.nota ?? 0) >= 4.5 && celular;
+  const mapsUrl = lugar.linkMaps || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${lugar.nome} ${lugar.endereco ?? cidade}`)}`;
   return (
     <li className={`caixa caixa-viva flex flex-col p-5 ${quente ? "border-acao/50" : ""}`}>
       <div className="flex items-start justify-between gap-3">
@@ -211,19 +212,22 @@ function Cartao({ lugar, cidade }: { lugar: Lugar & { jaTem: boolean }; cidade: 
           </span>
         )}
       </div>
-      <div className="mt-auto pt-5">
+      <div className="mt-auto flex gap-2 pt-5">
+        <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="btn btn-linha shrink-0" title="Abrir no Google Maps">
+          <MapPin className="h-4 w-4" /> Maps
+        </a>
         {feito ? (
-          <Link href={`/negocios/${feito.id}`} className="btn btn-linha w-full">
+          <Link href={`/negocios/${feito.id}`} className="btn btn-linha flex-1">
             <Check className="h-4 w-4 text-ok" /> Na esteira · abrir
           </Link>
         ) : lugar.jaTem ? (
-          <span className="btn btn-linha w-full" aria-disabled="true">
+          <span className="btn btn-linha flex-1" aria-disabled="true">
             Já está na esteira
           </span>
         ) : (
           <button
             type="button"
-            className="btn btn-acao w-full"
+            className="btn btn-acao flex-1"
             disabled={rodando}
             onClick={() =>
               iniciar(async () => {

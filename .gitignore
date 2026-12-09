@@ -16,3 +16,5 @@ servicos/*/.env
 public/uploads/
 .next-*
 servicos/voz/.vozes
+_backup-skills-*/
+*.bak

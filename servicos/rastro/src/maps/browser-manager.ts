@@ -1,6 +1,17 @@
 import path from "node:path";
+import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import { chromium, type BrowserContext, type Page } from "playwright";
+
+function resolveBrowserLaunchOptions(): { executablePath?: string; channel?: string } {
+  if (process.env.CHROME_EXECUTABLE_PATH) return { executablePath: process.env.CHROME_EXECUTABLE_PATH };
+  try {
+    if (fsSync.existsSync(chromium.executablePath())) return {};
+  } catch {
+    // fallback to system Chrome when Playwright's bundled Chromium is not installed
+  }
+  return { channel: "chrome" };
+}
 
 class BrowserManager {
   private context?: Promise<BrowserContext>;
@@ -12,7 +23,8 @@ class BrowserManager {
   private async getContext() {
     return this.context ||= (async () => {
       await fs.mkdir(this.profileDir, { recursive: true });
-      const context = await chromium.launchPersistentContext(this.profileDir, { headless: process.env.GOOGLE_MAPS_HEADLESS === "1", locale: "pt-BR", viewport: { width: 1440, height: 900 }, args: ["--lang=pt-BR"] });
+      const launchTarget = resolveBrowserLaunchOptions();
+      const context = await chromium.launchPersistentContext(this.profileDir, { ...launchTarget, headless: process.env.GOOGLE_MAPS_HEADLESS === "1", locale: "pt-BR", viewport: { width: 1440, height: 900 }, args: ["--lang=pt-BR"] });
       // Janela fechada (à mão ou por queda do Chromium): esquece o contexto para a próxima busca abrir outro,
       // em vez de responder erro_interno para sempre.
       context.on("close", () => { this.context = undefined; this.sessions.clear(); this.active = 0; this.waiters.splice(0).forEach(w => w()); });

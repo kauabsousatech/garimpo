@@ -138,24 +138,33 @@ model Modelo {
 
 /// Página gerada de um modelo para um negócio. Pública em /p/{slug}.
 model Previa {
-  id        String   @id @default(cuid())
-  slug      String   @unique
-  modeloId  String
-  modelo    Modelo   @relation(fields: [modeloId], references: [id], onDelete: Cascade)
-  negocioId String
-  negocio   Negocio  @relation(fields: [negocioId], references: [id], onDelete: Cascade)
+  id              String    @id @default(cuid())
+  slug            String    @unique
+  modeloId        String
+  modelo          Modelo    @relation(fields: [modeloId], references: [id], onDelete: Cascade)
+  negocioId       String
+  negocio         Negocio   @relation(fields: [negocioId], references: [id], onDelete: Cascade)
   /// Valores que sobrescrevem os do negócio: { "nome": "...", "slogan": "..." }.
-  valores   String   @default("{}")
+  valores         String    @default("{}")
+  /// HTML personalizado para esta prévia (opcional; vazio = usa o HTML do modelo).
+  htmlCustom      String?
   /// RASCUNHO | ENVIADA | APROVADA | DESCARTADA
-  status    String   @default("RASCUNHO")
-  visitas   Int      @default(0)
-  vistaEm   DateTime?
-  criadoEm  DateTime @default(now())
-  expiraEm  DateTime
+  status          String    @default("RASCUNHO")
+  visitas         Int       @default(0)
+  vistaEm         DateTime?
+  criadoEm        DateTime  @default(now())
+  expiraEm        DateTime
   /// Endereço da prévia no Cloudflare Pages (quando publicada lá).
-  linkPublico String?
-  publicadaEm DateTime?
-  eventos   EventoPrevia[]
+  linkPublico     String?
+  publicadaEm     DateTime?
+  /// Site definitivo (produção) em projeto separado do Cloudflare Pages.
+  projetoProducao String?
+  dominioProducao String?
+  linkProducao    String?
+  producaoEm      DateTime?
+  seoTitulo       String?
+  seoDescricao    String?
+  eventos         EventoPrevia[]
 
   @@index([negocioId])
 }
@@ -251,6 +260,18 @@ model Cobranca {
   negocioId     String?
   negocio       Negocio?  @relation(fields: [negocioId], references: [id], onDelete: SetNull)
   agenteNome    String?
+  /// Contrato digital acoplado ao link /pagar/{token}.
+  contratoAtivo        Boolean   @default(false)
+  contratoTexto        String?
+  contratoMensalidade  Int?
+  contratoPrazoDias    Int?
+  contratoIncluiMensal Boolean   @default(false)
+  contratoAceitoEm     DateTime?
+  contratoAceitoNome   String?
+  contratoAceitoDoc    String?
+  contratoAceitoIp     String?
+  contratoAceitoAgente String?
+  contratoHash         String?
   criadoEm      DateTime  @default(now())
   pagaEm        DateTime?
   expiraEm      DateTime

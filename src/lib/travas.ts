@@ -37,11 +37,11 @@ type Extras = {
 const EXTRAS_PADRAO: Extras = {
   limiteDia: true,
   espacamento: true,
-  horario: { ligado: false, inicio: "08:00", fim: "20:00", dias: [1, 2, 3, 4, 5, 6] },
+  horario: { ligado: true, inicio: "08:00", fim: "20:00", dias: [1, 2, 3, 4, 5, 6] },
   iaPorConversa: true,
   iaPorDia: true,
   iaAtraso: true,
-  teto: { ligado: false, reaisDia: 10 },
+  teto: { ligado: true, reaisDia: 15 },
 };
 
 async function lerExtras(): Promise<Extras> {

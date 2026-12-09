@@ -54,11 +54,15 @@ export async function linkDaPrevia(slug: string, req?: Request) {
   return p?.linkPublico || `${await enderecoPublico(req)}/p/${slug}`;
 }
 
-/** HTML final da prévia (null se não existe; "expirada" depois do prazo). */
-export async function renderizarPrevia(slug: string, contarVisita = false): Promise<string | null | "expirada"> {
+/** HTML final da prévia (null se não existe; "expirada" depois do prazo, salvo ignorarValidade). */
+export async function renderizarPrevia(
+  slug: string,
+  contarVisita = false,
+  opcoes?: { ignorarValidade?: boolean },
+): Promise<string | null | "expirada"> {
   const p = await db.previa.findUnique({ where: { slug }, include: { modelo: true, negocio: true } });
   if (!p || p.status === "DESCARTADA") return null;
-  if (p.expiraEm < new Date()) return "expirada";
+  if (!opcoes?.ignorarValidade && p.expiraEm < new Date()) return "expirada";
   if (contarVisita) await db.previa.update({ where: { id: p.id }, data: { visitas: { increment: 1 }, vistaEm: new Date() } }).catch(() => null);
   let extra: Record<string, string> = {};
   try {
@@ -66,13 +70,51 @@ export async function renderizarPrevia(slug: string, contarVisita = false): Prom
   } catch {
     /* valores inválidos: só os do negócio */
   }
+  const base = valoresDoNegocio(p.negocio);
+  const valores = { ...base, ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v !== "")) };
+  if (p.htmlCustom && p.htmlCustom.trim()) {
+    return preencher(p.htmlCustom, valores);
+  }
   let trocas: Troca[] = [];
   try {
     trocas = JSON.parse(p.modelo.trocas);
   } catch {
     /* sem trocas */
   }
-  const base = valoresDoNegocio(p.negocio);
-  const valores = { ...base, ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v !== "")) };
   return preencher(aplicarTrocas(p.modelo.html, trocas), valores);
+}
+
+/** Atualiza valores e/ou HTML personalizado de uma prévia já gerada. */
+export async function editarPrevia(
+  previaId: string,
+  dados: { valores?: Record<string, string>; htmlCustom?: string | null; estenderDias?: number },
+  autor: Autor,
+) {
+  const p = await db.previa.findUnique({ where: { id: previaId }, select: { id: true, negocioId: true, valores: true, htmlCustom: true, expiraEm: true } });
+  if (!p) throw new Error("Prévia não encontrada.");
+  const patch: { valores?: string; htmlCustom?: string | null; expiraEm?: Date } = {};
+  if (dados.valores !== undefined) {
+    const limpos: Record<string, string> = {};
+    for (const [k, v] of Object.entries(dados.valores)) {
+      const val = String(v ?? "").trim();
+      if (val) limpos[k] = val;
+    }
+    patch.valores = JSON.stringify(limpos);
+  }
+  if (dados.htmlCustom !== undefined) {
+    const html = dados.htmlCustom?.trim() ?? "";
+    patch.htmlCustom = html ? html : null;
+  }
+  if (dados.estenderDias && dados.estenderDias > 0) {
+    const baseData = p.expiraEm > new Date() ? p.expiraEm : new Date();
+    patch.expiraEm = new Date(baseData.getTime() + Math.min(365, dados.estenderDias) * 86_400_000);
+  }
+  const atualizada = await db.previa.update({ where: { id: previaId }, data: patch });
+  await registrarEvento({
+    negocioId: p.negocioId,
+    ...autor,
+    tipo: "NOTA",
+    texto: dados.htmlCustom?.trim() ? "Prévia editada (com HTML personalizado)." : "Dados da prévia atualizados.",
+  });
+  return atualizada;
 }

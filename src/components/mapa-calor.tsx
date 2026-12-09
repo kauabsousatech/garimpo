@@ -69,13 +69,13 @@ export function MapaCalor({ html, cliques }: { html: string; cliques: Clique[] }
   const tela = useRef<HTMLCanvasElement>(null);
   const v = VISTAS[vista];
 
-  // A prévia roda isolada (sem acesso ao painel); só avisa a altura dela.
-  const doc = useMemo(
-    () =>
-      html +
-      `<script>(function(){function m(){parent.postMessage({garimpoAltura:Math.max(document.documentElement.scrollHeight,document.body?document.body.scrollHeight:0)},"*")}addEventListener("load",m);setTimeout(m,600);setTimeout(m,2000);try{new ResizeObserver(m).observe(document.documentElement)}catch(e){}})();</script>`,
-    [html],
-  );
+  // A prévia roda isolada (sem acesso ao painel); mede a altura real do conteúdo (sem herdar a altura do iframe).
+  const doc = useMemo(() => {
+    const ajuste = `<style data-garimpo-mapa>html,body{height:auto!important;min-height:0!important}</style>`;
+    const script = `<script>(function(){function m(){var b=document.body;if(!b)return;var h=Math.ceil(b.getBoundingClientRect().height);var f=b.children;for(var i=0;i<f.length;i++){var el=f[i];if(el.tagName==="SCRIPT"||el.tagName==="STYLE")continue;var cs=getComputedStyle(el);if(cs.position==="fixed"||cs.display==="none")continue;var r=el.getBoundingClientRect();var bot=Math.ceil(r.bottom+(parseFloat(cs.marginBottom)||0));if(bot>h)h=bot}if(h>100)parent.postMessage({garimpoAltura:h},"*")}addEventListener("load",m);addEventListener("message",function(e){if(e.data&&e.data.garimpoMedir)m()});if(document.fonts&&document.fonts.ready)document.fonts.ready.then(m);setTimeout(m,300);setTimeout(m,1200);try{if(document.body)new ResizeObserver(m).observe(document.body)}catch(e){}})();</script>`;
+    const comEstilo = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, `${ajuste}</head>`) : `${ajuste}${html}`;
+    return /<\/body>/i.test(comEstilo) ? comEstilo.replace(/<\/body>/i, `${script}</body>`) : `${comEstilo}${script}`;
+  }, [html]);
 
   useEffect(() => {
     const ouvir = (e: MessageEvent) => {
@@ -88,11 +88,21 @@ export function MapaCalor({ html, cliques }: { html: string; cliques: Clique[] }
   }, []);
 
   useEffect(() => {
+    const t = setTimeout(() => {
+      quadro.current?.contentWindow?.postMessage({ garimpoMedir: true }, "*");
+    }, 60);
+    return () => clearTimeout(t);
+  }, [vista]);
+
+  useEffect(() => {
     const el = caixa.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setCaixaW(el.clientWidth));
+    const atualizar = () => {
+      if (el.clientWidth > 0) setCaixaW(el.clientWidth);
+    };
+    const ro = new ResizeObserver(atualizar);
     ro.observe(el);
-    setCaixaW(el.clientWidth);
+    atualizar();
     return () => ro.disconnect();
   }, []);
 

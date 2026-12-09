@@ -1,11 +1,14 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import QRCode from "qrcode";
 
+import { AceiteContrato } from "@/components/aceite-contrato";
 import { Atualizar, Copiar } from "@/components/cliente";
 import { Marca } from "@/components/menu";
 import { PixMercadoPago } from "@/components/pix-mp";
 import { conferirPagamento } from "@/lib/checkout";
-import { configGeral } from "@/lib/config";
+import { configContrato, configGeral } from "@/lib/config";
+import { renderizarContrato } from "@/lib/contrato";
 import { db } from "@/lib/db";
 import { brl } from "@/lib/etapas";
 
@@ -21,15 +24,26 @@ export default async function Pagar({ params, searchParams }: { params: Promise<
     await conferirPagamento(c.id, { pagamentoId: sp.payment_id ?? sp.collection_id });
     c = (await db.cobranca.findUnique({ where: { token } }))!;
   }
-  const { nomeSistema } = await configGeral();
+  const [{ nomeSistema }, cfgContrato] = await Promise.all([configGeral(), configContrato()]);
   const vencida = c.expiraEm < new Date() && c.status !== "PAGA";
   const aberta = !vencida && (c.status === "ABERTA" || c.status === "PENDENTE");
-  const qrManual = aberta && c.provedor === "pix_manual" && c.pixCopiaCola ? await QRCode.toDataURL(c.pixCopiaCola, { margin: 1, width: 440 }) : null;
+  const precisaAceitar = aberta && c.contratoAtivo && !c.contratoAceitoEm;
+  const textoContrato =
+    c.contratoTexto ||
+    renderizarContrato({
+      config: cfgContrato,
+      titulo: c.titulo,
+      valorCentavos: c.valor,
+      mensalidadeCentavos: c.contratoMensalidade,
+      prazoDias: c.contratoPrazoDias,
+      clienteNome: c.nomeCliente,
+    });
+  const qrManual = aberta && !precisaAceitar && c.provedor === "pix_manual" && c.pixCopiaCola ? await QRCode.toDataURL(c.pixCopiaCola, { margin: 1, width: 440 }) : null;
 
   return (
     <div className="flex min-h-[100svh] flex-col items-center px-4 py-10 sm:justify-center">
-      {aberta && c.provedor !== "pix_manual" && <Atualizar segundos={6} />}
-      <main className="w-full max-w-[400px]">
+      {aberta && !precisaAceitar && c.provedor !== "pix_manual" && <Atualizar segundos={6} />}
+      <main className={`w-full ${precisaAceitar ? "max-w-[500px]" : "max-w-[420px]"}`}>
         <div className="caixa overflow-hidden">
           <div className="border-b border-linha px-5 py-5">
             <p className="text-[13px] text-tinta-3">{c.nomeCliente ? `Para ${c.nomeCliente}` : "Pagamento"}</p>
@@ -37,14 +51,38 @@ export default async function Pagar({ params, searchParams }: { params: Promise<
             {c.descricao && <p className="mt-1.5 whitespace-pre-line text-[14px] text-tinta-2">{c.descricao}</p>}
             <p className="num mt-4 text-[34px] font-medium leading-none">{brl(c.valor)}</p>
           </div>
+
+          {c.contratoAtivo && c.contratoAceitoEm && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-linha bg-rebaixo/50 px-5 py-3 text-[12px]">
+              <span className="font-medium text-ok">
+                Contrato aceito por {c.contratoAceitoNome}
+              </span>
+              <Link href={`/pagar/${c.token}/contrato`} target="_blank" className="font-medium text-acao underline-offset-2 hover:underline">
+                Ver / Baixar via (PDF)
+              </Link>
+            </div>
+          )}
+
           <div className="px-5 py-5">
             {c.status === "PAGA" ? (
               <div className="text-center">
                 <p className="text-[18px] font-semibold text-ok">Pagamento confirmado</p>
                 <p className="mt-1 text-[14px] text-tinta-3">Obrigado! Pode fechar esta página.</p>
+                {c.contratoAtivo && (
+                  <Link href={`/pagar/${c.token}/contrato`} target="_blank" className="btn btn-linha btn-sm mt-4">
+                    Baixar via do contrato (PDF)
+                  </Link>
+                )}
               </div>
             ) : c.status === "CANCELADA" || vencida ? (
               <p className="text-center text-[15px] text-tinta-2">Este link {vencida ? "venceu" : "foi cancelado"}. Peça um novo para quem enviou.</p>
+            ) : precisaAceitar ? (
+              <AceiteContrato
+                token={c.token}
+                texto={textoContrato}
+                nomeInicial={c.nomeCliente}
+                mensalidadeCentavos={c.contratoMensalidade}
+              />
             ) : c.provedor === "mercadopago" ? (
               <div className="flex flex-col gap-3">
                 <PixMercadoPago token={c.token} email={c.email} />

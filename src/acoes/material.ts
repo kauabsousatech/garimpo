@@ -6,7 +6,8 @@ import { z } from "zod";
 
 import type { Resultado } from "@/components/cliente";
 import { novaChave } from "@/lib/api";
-import { salvarGeral, salvarOferta } from "@/lib/config";
+import { salvarContratoConfig, salvarGeral, salvarOferta } from "@/lib/config";
+import { MODELO_CONTRATO_PADRAO } from "@/lib/contrato";
 import { TIPOS_OFERTA, type TipoOferta } from "@/lib/oferta";
 import { conferirSenha, hashSenha } from "@/lib/cripto";
 import { db } from "@/lib/db";
@@ -240,6 +241,28 @@ export async function salvarOQueVende(_: Resultado, f: FormData): Promise<Result
   await salvarOferta({ tipo, descricao: t(f, "descricao").slice(0, 1200), publico: t(f, "publico").slice(0, 400) });
   revalidatePath("/", "layout");
   return { ok: true, mensagem: "Salvo. A chance no mapa e a IA já usam isso." };
+}
+
+export async function salvarContrato(_: Resultado, f: FormData): Promise<Resultado> {
+  await exigirUsuario();
+  const valorMensalRaw = t(f, "valorMensal").replace(/\./g, "").replace(",", ".");
+  const valorMensalNum = valorMensalRaw ? Number(valorMensalRaw) : 0;
+  if (!Number.isFinite(valorMensalNum) || valorMensalNum < 0) return { ok: false, mensagem: "Valor de mensalidade inválido." };
+  await salvarContratoConfig({
+    ativoPadrao: f.get("ativoPadrao") === "on",
+    empresa: t(f, "empresa").slice(0, 140),
+    documento: t(f, "documento").slice(0, 30),
+    whatsapp: t(f, "whatsapp").slice(0, 30),
+    email: t(f, "email").slice(0, 120),
+    cidade: t(f, "cidade").slice(0, 100),
+    prazoDias: Math.min(90, Math.max(1, Number(t(f, "prazoDias")) || 3)),
+    valorMensalPadrao: Math.round(valorMensalNum * 100),
+    alteracoesMes: Math.min(30, Math.max(1, Number(t(f, "alteracoesMes")) || 3)),
+    modelo: String(f.get("modelo") ?? "").trim().slice(0, 15000) || MODELO_CONTRATO_PADRAO,
+  });
+  revalidatePath("/conta");
+  revalidatePath("/cobrancas");
+  return { ok: true, mensagem: "Contrato salvo. Novas cobranças já usam esse modelo." };
 }
 
 export async function novoUsuario(_: Resultado, f: FormData): Promise<Resultado> {

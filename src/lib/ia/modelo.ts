@@ -134,7 +134,7 @@ export async function testarIa(p: string): Promise<{ ok: boolean; mensagem: stri
   const v = await integracao("ia", p);
   if (!v) return { ok: false, mensagem: "Salve a chave antes de testar." };
   try {
-    const r = await chamarCom({ provedor: p, valores: v, sistema: "Responda só com a palavra OK.", mensagens: [{ papel: "usuario", texto: "Teste de conexão. Responda OK." }], maxTokens: 64, timeoutMs: 30_000 });
+    const r = await chamarCom({ provedor: p, valores: v, sistema: "Responda só com a palavra OK.", mensagens: [{ papel: "usuario", texto: "Teste de conexão. Responda OK." }], maxTokens: 64, timeoutMs: 90_000 });
     await registrarGasto({ tipo: "teste", grupo: "ia", provedor: p, modelo: r.modelo, tokensEntrada: r.tokensEntrada, tokensSaida: r.tokensSaida, custoUsd: r.custoUsd ?? null });
     const extra = await contarModelos(p, v).catch(() => null);
     return { ok: true, mensagem: `${NOME[p] ?? p} respondeu com ${r.modelo}${extra ? ` · a chave enxerga ${extra}` : ""}.` };

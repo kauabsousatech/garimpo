@@ -72,16 +72,18 @@ export default async function Previas() {
                   </td>
                   <td className="text-tinta-2">{p.modelo.nome}</td>
                   <td>
-                    <span className={`selo ${p.status === "APROVADA" ? "selo-ok" : p.status === "ENVIADA" ? "selo-info" : p.status === "DESCARTADA" || p.expiraEm < new Date() ? "selo-erro" : ""}`}>{p.expiraEm < new Date() ? "vencida" : p.status.toLowerCase()}</span>
+                    <span className={`selo ${p.linkProducao ? "selo-ok" : p.status === "APROVADA" ? "selo-ok" : p.status === "ENVIADA" ? "selo-info" : p.status === "DESCARTADA" || p.expiraEm < new Date() ? "selo-erro" : ""}`}>
+                      {p.linkProducao ? "produção" : p.expiraEm < new Date() ? "vencida" : p.status.toLowerCase()}
+                    </span>
                   </td>
                   <td className="num">{p.visitas}</td>
                   <td className="text-tinta-3">{quando(p.criadoEm)}</td>
                   <td className="text-right">
                     <span className="inline-flex gap-2">
-                      <a href={`/p/${p.slug}`} target="_blank" rel="noreferrer" className="btn btn-linha btn-sm">
+                      <a href={p.linkProducao || `/p/${p.slug}`} target="_blank" rel="noreferrer" className="btn btn-linha btn-sm">
                         Abrir
                       </a>
-                      <Copiar texto={p.linkPublico || `${base}/p/${p.slug}`} rotulo={p.linkPublico ? "Link (Cloudflare)" : "Link"} />
+                      <Copiar texto={p.linkProducao || p.linkPublico || `${base}/p/${p.slug}`} rotulo={p.linkProducao ? "Produção" : p.linkPublico ? "Prévia (CF)" : "Link"} />
                     </span>
                   </td>
                 </tr>

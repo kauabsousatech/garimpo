@@ -1,19 +1,20 @@
 import { CampoCidade } from "@/components/campo-cidade";
-import { AtSign, Cloud, ExternalLink, Globe, MapPin, Phone, Star } from "lucide-react";
+import { AtSign, Cloud, ExternalLink, Globe, MapPin, Pencil, Phone, Rocket, Star } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { anotar, apagarNegocio, criarPrevia, editarNegocio, mudarEtapa, novaCobranca, publicarPreviaNoPages, statusPrevia } from "@/acoes/operacao";
+import { anotar, apagarNegocio, criarPrevia, editarNegocio, mudarEtapa, novaCobranca, publicarPreviaEmProducao, publicarPreviaNoPages, salvarEdicaoPrevia, statusPrevia } from "@/acoes/operacao";
 import { Confirmar, Copiar, Enviar, Form } from "@/components/cliente";
+import { EditarPrevia, type CampoEdicaoPrevia } from "@/components/editar-previa";
 import { Expansivel, Gaveta } from "@/components/gaveta";
 import { CamposPrevia } from "@/components/gerar-previa";
 import { Icone } from "@/components/icones";
 import { Avatar, Campo, dataHora, quando, SeloEtapa } from "@/components/ui";
 import { ativo, enderecoPublico } from "@/lib/config";
-import { configPages } from "@/lib/cloudflare-pages";
+import { configPages, sanitizarProjeto } from "@/lib/cloudflare-pages";
 import { db } from "@/lib/db";
 import { AGENTES, brl, ETAPAS, MOTIVOS, NOME_ETAPA, NOME_MOTIVO, ordemEtapa, type Etapa, type Motivo } from "@/lib/etapas";
-import { marcacoes, VARIAVEIS } from "@/lib/modelos";
+import { aplicarTrocas, marcacoes, preencher, valoresDoNegocio, VARIAVEIS, type Troca } from "@/lib/modelos";
 import { numeroLegivel } from "@/lib/telefone";
 
 export const metadata = { title: "Negócio" };
@@ -24,7 +25,7 @@ export default async function Negocio({ params }: { params: Promise<{ id: string
     where: { id },
     include: {
       eventos: { orderBy: { criadoEm: "desc" } },
-      previas: { orderBy: { criadoEm: "desc" }, include: { modelo: { select: { nome: true } } } },
+      previas: { orderBy: { criadoEm: "desc" }, include: { modelo: { select: { nome: true, html: true, trocas: true } } } },
       cobrancas: { orderBy: { criadoEm: "desc" } },
     },
   });
@@ -32,6 +33,11 @@ export default async function Negocio({ params }: { params: Promise<{ id: string
   const [modelos, base, checkout, pages] = await Promise.all([db.modelo.findMany({ where: { ativo: true }, orderBy: { atualizadoEm: "desc" }, select: { id: true, nome: true, html: true } }), enderecoPublico(), ativo("checkout"), configPages()]);
   const pagesLigado = !!pages;
   const padrao = new Set<string>(VARIAVEIS.map((v) => v.id));
+  const rotuloVar = new Map<string, string>(VARIAVEIS.map((v) => [v.id, v.rotulo]));
+  const valoresBaseNegocio = valoresDoNegocio(n);
+  const projetoSugerido = sanitizarProjeto(`lp-${n.nome}`, "lp-site");
+  const tituloSeoSugerido = [n.categoria && n.cidade ? `${n.categoria} em ${n.cidade}` : n.categoria || n.cidade, n.nome].filter(Boolean).join(" | ");
+  const descSeoSugerida = [n.nome, n.categoria && `— ${n.categoria}`, n.cidade && `em ${n.cidade}.`, n.endereco && `Endereço: ${n.endereco}.`, "Fale conosco pelo WhatsApp."].filter(Boolean).join(" ");
   const listaModelos = modelos.map((m) => ({ id: m.id, nome: m.nome, extras: marcacoes(m.html).filter((v) => !padrao.has(v)) }));
   const mensagens = n.eventos.filter((e) => e.tipo === "MENSAGEM_ENVIADA" || e.tipo === "RESPOSTA_RECEBIDA");
   const ultimas = mensagens.slice(0, 3).reverse();
@@ -179,8 +185,32 @@ export default async function Negocio({ params }: { params: Promise<{ id: string
             {n.previas.length ? (
               <ul className="escalonado grid gap-4 sm:grid-cols-2">
                 {n.previas.map((p) => {
-                  const link = p.linkPublico || `${base}/p/${p.slug}`;
+                  const link = p.linkProducao || p.linkPublico || `${base}/p/${p.slug}`;
                   const vencida = p.expiraEm < new Date();
+                  let valoresSalvos: Record<string, string> = {};
+                  try {
+                    valoresSalvos = JSON.parse(p.valores);
+                  } catch {
+                    /* vazio */
+                  }
+                  let trocasModelo: Troca[] = [];
+                  try {
+                    trocasModelo = JSON.parse(p.modelo.trocas);
+                  } catch {
+                    /* vazio */
+                  }
+                  const htmlComMarcas = aplicarTrocas(p.modelo.html, trocasModelo);
+                  const varsUsadas = marcacoes(htmlComMarcas);
+                  const valoresCombinados = { ...valoresBaseNegocio, ...Object.fromEntries(Object.entries(valoresSalvos).filter(([, v]) => v !== "")) };
+                  const htmlRenderizadoAtual = p.htmlCustom?.trim() ? preencher(p.htmlCustom, valoresCombinados) : preencher(htmlComMarcas, valoresCombinados);
+                  const camposEdicao: CampoEdicaoPrevia[] = varsUsadas
+                    .filter((v) => v !== "ano" && v !== "iniciais")
+                    .map((chave) => ({
+                      chave,
+                      rotulo: rotuloVar.get(chave) ?? chave,
+                      valorAtual: valoresSalvos[chave] ?? valoresBaseNegocio[chave] ?? "",
+                      placeholder: valoresBaseNegocio[chave] || "",
+                    }));
                   return (
                     <li key={p.id} className="caixa overflow-hidden">
                       <div className="relative h-[150px] overflow-hidden border-b border-linha bg-white">
@@ -188,29 +218,114 @@ export default async function Negocio({ params }: { params: Promise<{ id: string
                       </div>
                       <div className="p-4">
                         <div className="flex items-center justify-between gap-2">
-                          <p className="truncate text-[14px] font-semibold">{p.modelo.nome}</p>
-                          <span className={`selo ${p.status === "APROVADA" ? "selo-ok" : p.status === "ENVIADA" ? "selo-info" : p.status === "DESCARTADA" || vencida ? "selo-erro" : ""}`}>{vencida ? "vencida" : p.status.toLowerCase()}</span>
+                          <p className="truncate text-[14px] font-semibold">
+                            {p.modelo.nome}
+                            {p.htmlCustom ? <span className="ml-1.5 text-[11px] font-normal text-tinta-3">· editada</span> : null}
+                          </p>
+                          <span className={`selo ${p.linkProducao ? "selo-ok" : p.status === "APROVADA" ? "selo-ok" : p.status === "ENVIADA" ? "selo-info" : p.status === "DESCARTADA" || vencida ? "selo-erro" : ""}`}>
+                            {p.linkProducao ? "produção" : vencida ? "vencida" : p.status.toLowerCase()}
+                          </span>
                         </div>
+                        {p.linkProducao && (
+                          <a href={p.linkProducao} target="_blank" rel="noreferrer" className="mt-1.5 inline-flex max-w-full items-center gap-1 truncate text-[12.5px] font-semibold text-ok hover:underline">
+                            <Rocket className="h-3.5 w-3.5 shrink-0" />
+                            <span className="truncate">{p.linkProducao.replace(/^https:\/\//, "")}</span> ↗
+                          </a>
+                        )}
                         {p.linkPublico && (
                           <a href={p.linkPublico} target="_blank" rel="noreferrer" className="link mt-1 block truncate text-[12px]">
-                            {p.linkPublico.replace(/^https:\/\//, "")} ↗
+                            Prévia: {p.linkPublico.replace(/^https:\/\//, "")} ↗
                           </a>
                         )}
                         <p className="mt-1 text-[12px] text-tinta-3">
                           {p.visitas} {p.visitas === 1 ? "visita" : "visitas"}
                           {p.vistaEm && ` · última ${quando(p.vistaEm)}`}
+                          {p.projetoProducao && ` · projeto ${p.projetoProducao}`}
                         </p>
                         <div className="mt-3 flex flex-wrap gap-1.5">
-                          <a href={`/p/${p.slug}`} target="_blank" rel="noreferrer" className="btn btn-linha btn-sm">
+                          <a href={p.linkProducao || `/p/${p.slug}`} target="_blank" rel="noreferrer" className="btn btn-linha btn-sm">
                             <ExternalLink className="h-3.5 w-3.5" /> Abrir
                           </a>
                           <Copiar texto={link} rotulo="Copiar link" />
-                          {pagesLigado && p.status !== "DESCARTADA" && !vencida && (
+                          {p.status !== "DESCARTADA" && (
+                            <Gaveta
+                              rotulo={
+                                <span className="inline-flex items-center gap-1">
+                                  <Pencil className="h-3.5 w-3.5" /> Editar
+                                </span>
+                              }
+                              icone={null}
+                              botao="btn btn-linha btn-sm"
+                              largura={620}
+                              titulo={`Editar prévia · ${p.modelo.nome}`}
+                              descricao="Ajuste textos, links ou edite o HTML completo antes de publicar."
+                            >
+                              <Form acao={salvarEdicaoPrevia.bind(null, p.id)} fecharAoSalvar>
+                                <EditarPrevia
+                                  campos={camposEdicao}
+                                  htmlCustomInicial={p.htmlCustom}
+                                  htmlRenderizadoAtual={htmlRenderizadoAtual}
+                                  temLinkPublico={Boolean(p.linkPublico)}
+                                  temProducao={Boolean(p.projetoProducao && p.linkProducao)}
+                                  vencida={vencida}
+                                />
+                              </Form>
+                            </Gaveta>
+                          )}
+                          {pagesLigado && p.status !== "DESCARTADA" && !vencida && !p.linkProducao && (
                             <Form acao={publicarPreviaNoPages.bind(null, p.id)} className="contents">
                               <Enviar className="btn btn-linha btn-sm" pendente="Publicando…">
-                                <Cloud className="h-3.5 w-3.5" /> {p.linkPublico ? "Atualizar no Cloudflare" : "Publicar no Cloudflare"}
+                                <Cloud className="h-3.5 w-3.5" /> {p.linkPublico ? "Atualizar prévia" : "Publicar prévia"}
                               </Enviar>
                             </Form>
+                          )}
+                          {pagesLigado && p.status !== "DESCARTADA" && (
+                            <Gaveta
+                              rotulo={
+                                <span className="inline-flex items-center gap-1">
+                                  <Rocket className="h-3.5 w-3.5" /> {p.linkProducao ? "Atualizar produção" : "Publicar definitivo"}
+                                </span>
+                              }
+                              icone={null}
+                              botao={p.linkProducao ? "btn btn-linha btn-sm" : "btn btn-acao btn-sm"}
+                              largura={520}
+                              titulo={p.linkProducao ? "Atualizar site em produção" : "Publicar site definitivo no Cloudflare"}
+                              descricao="Cria um projeto separado na branch main, sem noindex, sem rastreamento do Garimpo e com robots.txt + sitemap.xml."
+                            >
+                              <Form acao={publicarPreviaEmProducao.bind(null, p.id)} className="flex flex-col gap-4">
+                                <Campo
+                                  rotulo="Nome do projeto no Cloudflare Pages"
+                                  dica="Projeto dedicado só para este cliente (ex.: lp-clinica-sorriso). Se não existir, será criado."
+                                >
+                                  <input name="projeto" defaultValue={p.projetoProducao ?? projetoSugerido} required className="campo font-mono text-[13px]" />
+                                </Campo>
+                                <Campo
+                                  rotulo="Domínio próprio (opcional)"
+                                  dica="Ex.: clinicasorriso.com.br. O Garimpo já registra no projeto; se o DNS não estiver no Cloudflare, aponte um CNAME para <projeto>.pages.dev."
+                                >
+                                  <input name="dominio" defaultValue={p.dominioProducao ?? ""} placeholder="dominiodocliente.com.br" className="campo" />
+                                </Campo>
+                                <Campo rotulo="Título SEO (<title>)" dica="Aparece na aba do navegador e no resultado do Google.">
+                                  <input name="seoTitulo" defaultValue={p.seoTitulo ?? tituloSeoSugerido} className="campo" />
+                                </Campo>
+                                <Campo rotulo="Descrição SEO (meta description)" dica="Resumo exibido abaixo do título no Google.">
+                                  <textarea name="seoDescricao" rows={2} defaultValue={p.seoDescricao ?? descSeoSugerida} className="campo" />
+                                </Campo>
+                                <label className="flex cursor-pointer items-center gap-2.5 text-[13px] text-tinta-2">
+                                  <input type="checkbox" name="incluirSchema" value="1" defaultChecked className="accent-[var(--acao)]" />
+                                  Incluir dados estruturados (JSON-LD LocalBusiness) para SEO local
+                                </label>
+                                {p.linkPublico && (
+                                  <label className="flex cursor-pointer items-center gap-2.5 text-[13px] text-tinta-2">
+                                    <input type="checkbox" name="descartarPrevia" value="1" defaultChecked className="accent-[var(--acao)]" />
+                                    Tirar a prévia temporária ({p.linkPublico.replace(/^https:\/\//, "")}) do ar para evitar conteúdo duplicado
+                                  </label>
+                                )}
+                                <Enviar className="btn btn-acao btn-lg" pendente="Publicando em produção…">
+                                  {p.linkProducao ? "Atualizar site em produção" : "Publicar site definitivo"}
+                                </Enviar>
+                              </Form>
+                            </Gaveta>
                           )}
                           {p.status === "RASCUNHO" && (
                             <form action={statusPrevia.bind(null, p.id, "ENVIADA")}>

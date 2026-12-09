@@ -78,8 +78,14 @@ function placeFromSeed(seed: unknown[], base: { segment: string; locality: strin
   const rating = num(at(seed, 4, 7));
   const reviews = num(at(seed, 4, 8));
   const phone = str(at(seed, 178, 0, 0));
-  const site = str(at(seed, 7, 0));
-  const website = site?.startsWith("http") ? site : undefined;
+  const siteBruto = str(at(seed, 7, 0)) || str(at(seed, 7, 1));
+  const website = siteBruto
+    ? /^https?:\/\//i.test(siteBruto)
+      ? siteBruto
+      : /^[a-z0-9-]+(\.[a-z0-9-]+)+/i.test(siteBruto)
+        ? `https://${siteBruto}`
+        : undefined
+    : undefined;
   const chij = [str(seed[78]), str(at(seed, 227, 0, 4))].find((x) => x?.startsWith("ChIJ"));
   const nome = encodeURIComponent(companyName);
   const mapsUrl = chij

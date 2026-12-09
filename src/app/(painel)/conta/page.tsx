@@ -1,8 +1,8 @@
-import { novoUsuario, removerUsuario, salvarConta, salvarOQueVende, salvarSistema, trocarSenha } from "@/acoes/material";
+import { novoUsuario, removerUsuario, salvarConta, salvarContrato, salvarOQueVende, salvarSistema, trocarSenha } from "@/acoes/material";
 import { Confirmar, Enviar, Form } from "@/components/cliente";
 import { Expansivel, Gaveta } from "@/components/gaveta";
 import { Avatar, Cabecalho, Campo } from "@/components/ui";
-import { configGeral, configOferta } from "@/lib/config";
+import { configContrato, configGeral, configOferta } from "@/lib/config";
 import { TIPOS_OFERTA } from "@/lib/oferta";
 import { db, ehSqlite } from "@/lib/db";
 import { exigirUsuario } from "@/lib/sessao";
@@ -11,7 +11,12 @@ export const metadata = { title: "Conta e sistema" };
 
 export default async function Conta() {
   const eu = await exigirUsuario();
-  const [geral, usuarios, oferta] = await Promise.all([configGeral(), db.usuario.findMany({ orderBy: { criadoEm: "asc" }, select: { id: true, nome: true, email: true } }), configOferta()]);
+  const [geral, usuarios, oferta, contrato] = await Promise.all([
+    configGeral(),
+    db.usuario.findMany({ orderBy: { criadoEm: "asc" }, select: { id: true, nome: true, email: true } }),
+    configOferta(),
+    configContrato(),
+  ]);
   const tipoOferta = TIPOS_OFERTA.find((x) => x.id === oferta.tipo) ?? TIPOS_OFERTA[0];
   return (
     <div className="max-w-[860px]">
@@ -80,6 +85,65 @@ export default async function Conta() {
             </Campo>
             <div>
               <Enviar>Salvar</Enviar>
+            </div>
+          </Form>
+        </Expansivel>
+        <Expansivel
+          icone="aperto"
+          titulo="Contrato dos clientes"
+          resumo={
+            contrato.empresa
+              ? `${contrato.empresa} · ${contrato.ativoPadrao ? "exigido por padrão no checkout" : "opcional por cobrança"}`
+              : "Preencha seus dados de contratada para gerar o contrato no link de pagamento."
+          }
+        >
+          <Form acao={salvarContrato} fecharAoSalvar className="flex flex-col gap-4">
+            <p className="text-[14px] text-tinta-3">
+              Quando ativo numa cobrança, o cliente precisa informar nome e CPF/CNPJ e aceitar o contrato antes de ver o Pix ou o botão de cartão. O aceite fica salvo com data, hora, IP e hash criptográfico.
+            </p>
+            <label className="flex cursor-pointer items-center gap-2.5 text-[14px]">
+              <input type="checkbox" name="ativoPadrao" defaultChecked={contrato.ativoPadrao} className="h-4 w-4 accent-[var(--acao)]" />
+              Exigir aceite do contrato por padrão em novas cobranças
+            </label>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Campo rotulo="Sua empresa ou nome completo">
+                <input name="empresa" defaultValue={contrato.empresa} className="campo" placeholder="Ex.: Agência Silva Digital Ltda" />
+              </Campo>
+              <Campo rotulo="Seu CPF ou CNPJ">
+                <input name="documento" defaultValue={contrato.documento} className="campo num" placeholder="00.000.000/0001-00" />
+              </Campo>
+              <Campo rotulo="Seu WhatsApp">
+                <input name="whatsapp" defaultValue={contrato.whatsapp} className="campo num" placeholder="(11) 99999-9999" />
+              </Campo>
+              <Campo rotulo="Seu e-mail">
+                <input name="email" type="email" defaultValue={contrato.email} className="campo" placeholder="contato@suaempresa.com.br" />
+              </Campo>
+              <Campo rotulo="Cidade/UF (foro)">
+                <input name="cidade" defaultValue={contrato.cidade} className="campo" placeholder="São Paulo/SP" />
+              </Campo>
+              <Campo rotulo="Mensalidade proposta (R$/mês)" dica="Deixe 0 para não propor manutenção mensal.">
+                <input
+                  name="valorMensal"
+                  defaultValue={contrato.valorMensalPadrao ? (contrato.valorMensalPadrao / 100).toFixed(2).replace(".", ",") : "0"}
+                  className="campo num"
+                  inputMode="decimal"
+                />
+              </Campo>
+              <Campo rotulo="Prazo de entrega padrão (dias úteis)">
+                <input name="prazoDias" type="number" min={1} max={90} defaultValue={contrato.prazoDias} className="campo num" />
+              </Campo>
+              <Campo rotulo="Alterações inclusas por mês (manutenção)">
+                <input name="alteracoesMes" type="number" min={1} max={30} defaultValue={contrato.alteracoesMes} className="campo num" />
+              </Campo>
+            </div>
+            <Campo
+              rotulo="Texto do contrato"
+              dica="Variáveis: {{empresa}}, {{documento_empresa}}, {{whatsapp_empresa}}, {{email_empresa}}, {{cidade_empresa}}, {{cliente}}, {{documento_cliente}}, {{titulo}}, {{valor_lp}}, {{bloco_mensalidade}}, {{prazo_dias}}, {{alteracoes_mes}}."
+            >
+              <textarea name="modelo" rows={12} defaultValue={contrato.modelo} className="campo font-mono text-[12px] leading-relaxed" />
+            </Campo>
+            <div>
+              <Enviar>Salvar contrato</Enviar>
             </div>
           </Form>
         </Expansivel>

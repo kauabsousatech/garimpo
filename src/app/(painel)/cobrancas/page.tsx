@@ -5,7 +5,7 @@ import { Copiar, Enviar, Form } from "@/components/cliente";
 import { Gaveta } from "@/components/gaveta";
 import { Icone } from "@/components/icones";
 import { Avatar, Cabecalho, Campo, quando, Vazio } from "@/components/ui";
-import { ativo, enderecoPublico } from "@/lib/config";
+import { ativo, configContrato, enderecoPublico } from "@/lib/config";
 import { db } from "@/lib/db";
 import { brl } from "@/lib/etapas";
 
@@ -21,12 +21,13 @@ const STATUS: Record<string, { nome: string; cor: string }> = {
 };
 
 export default async function Cobrancas() {
-  const [lista, checkout, base, pagas, abertas] = await Promise.all([
+  const [lista, checkout, base, pagas, abertas, cfgContrato] = await Promise.all([
     db.cobranca.findMany({ orderBy: { criadoEm: "desc" }, take: 100, include: { negocio: { select: { id: true, nome: true } } } }),
     ativo("checkout"),
     enderecoPublico(),
     db.cobranca.aggregate({ where: { status: "PAGA" }, _sum: { valor: true }, _count: { _all: true } }),
     db.cobranca.aggregate({ where: { status: { in: ["ABERTA", "PENDENTE"] }, expiraEm: { gt: new Date() } }, _sum: { valor: true }, _count: { _all: true } }),
+    configContrato(),
   ]);
   const conversao = lista.length ? Math.round((pagas._count._all / lista.length) * 100) : 0;
   return (
@@ -59,6 +60,27 @@ export default async function Cobrancas() {
                 <Campo rotulo="Descrição">
                   <textarea name="descricao" rows={3} className="campo" />
                 </Campo>
+                <div className="rounded-[12px] border border-linha bg-rebaixo/40 p-3.5">
+                  <input type="hidden" name="contratoCampo" value="1" />
+                  <label className="flex cursor-pointer items-center gap-2.5 text-[14px] font-medium">
+                    <input type="checkbox" name="contratoAtivo" defaultChecked={cfgContrato.ativoPadrao} className="h-4 w-4 accent-[var(--acao)]" />
+                    Exigir aceite do contrato antes do pagamento
+                  </label>
+                  <div className="mt-3 grid grid-cols-2 gap-3">
+                    <Campo rotulo="Mensalidade proposta (R$)" dica="Opcional (0 = sem).">
+                      <input
+                        name="mensalidade"
+                        className="campo num"
+                        inputMode="decimal"
+                        defaultValue={cfgContrato.valorMensalPadrao ? (cfgContrato.valorMensalPadrao / 100).toFixed(2).replace(".", ",") : ""}
+                        placeholder="97,00"
+                      />
+                    </Campo>
+                    <Campo rotulo="Prazo (dias úteis)">
+                      <input name="prazoDias" type="number" min={1} max={90} defaultValue={cfgContrato.prazoDias} className="campo num" />
+                    </Campo>
+                  </div>
+                </div>
                 <Enviar className="btn btn-acao btn-lg">Gerar link</Enviar>
               </Form>
             </Gaveta>
@@ -102,7 +124,19 @@ export default async function Cobrancas() {
                     {[c.nomeCliente, c.negocio?.nome, NOME_PROVEDOR[c.provedor], c.agenteNome && `por ${c.agenteNome}`, quando(c.criadoEm)].filter(Boolean).join(" · ")}
                   </p>
                 </div>
-                <span className={`selo ${st.cor}`}>{st.nome}</span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {c.contratoAtivo && (
+                    <Link
+                      href={`/pagar/${c.token}/contrato`}
+                      target="_blank"
+                      className={`selo ${c.contratoAceitoEm ? "selo-ok" : ""}`}
+                      title={c.contratoAceitoEm ? `Aceito por ${c.contratoAceitoNome ?? "cliente"}` : "Contrato aguardando aceite"}
+                    >
+                      {c.contratoAceitoEm ? (c.contratoIncluiMensal ? "Contrato + mensal" : "Contrato aceito") : "Sem aceite"}
+                    </Link>
+                  )}
+                  <span className={`selo ${st.cor}`}>{st.nome}</span>
+                </div>
                 <span className="num w-[110px] text-right text-[17px] font-medium">{brl(c.valor)}</span>
                 <div className="flex items-center gap-1.5">
                   <Copiar texto={`${base}/pagar/${c.token}`} rotulo="Copiar link" />

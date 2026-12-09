@@ -3,7 +3,8 @@ import "server-only";
 import { createHmac } from "node:crypto";
 
 import { pixCopiaCola } from "@/lib/checkout/pix";
-import { ativo, enderecoPublico, integracao, type Valores } from "@/lib/config";
+import { ativo, configContrato, enderecoPublico, integracao, type Valores } from "@/lib/config";
+import { renderizarContrato } from "@/lib/contrato";
 import { aleatorio, iguais } from "@/lib/cripto";
 import { db } from "@/lib/db";
 import { enviarEmailAdmin } from "@/lib/email";
@@ -25,6 +26,9 @@ export type NovaCobranca = {
   negocioId?: string | null;
   validadeDias?: number;
   agenteNome?: string | null;
+  contratoAtivo?: boolean;
+  contratoMensalidade?: number | null;
+  contratoPrazoDias?: number | null;
 };
 
 type Criado = { externoId: string | null; urlPagamento: string | null; pixCopiaCola: string | null };
@@ -193,6 +197,21 @@ export async function criarCobranca(c: NovaCobranca, req?: Request) {
     criado = { externoId: null, urlPagamento: null, pixCopiaCola: pixCopiaCola({ chave: String(a.valores.chave), nome: String(a.valores.nome), cidade: String(a.valores.cidade), valorCentavos: c.valor, txid: token }) };
   else throw new Error("Checkout desconhecido.");
 
+  const cfgContrato = await configContrato();
+  const contratoAtivo = c.contratoAtivo ?? cfgContrato.ativoPadrao;
+  const contratoMensalidade = c.contratoMensalidade !== undefined ? c.contratoMensalidade : cfgContrato.valorMensalPadrao || null;
+  const contratoPrazoDias = c.contratoPrazoDias ?? cfgContrato.prazoDias;
+  const contratoTexto = contratoAtivo
+    ? renderizarContrato({
+        config: cfgContrato,
+        titulo: c.titulo.slice(0, 200),
+        valorCentavos: c.valor,
+        mensalidadeCentavos: contratoMensalidade,
+        prazoDias: contratoPrazoDias,
+        clienteNome: c.nomeCliente,
+      })
+    : null;
+
   const cobranca = await db.cobranca.create({
     data: {
       token,
@@ -204,6 +223,10 @@ export async function criarCobranca(c: NovaCobranca, req?: Request) {
       provedor: a.id,
       negocioId: c.negocioId ?? null,
       agenteNome: c.agenteNome ?? null,
+      contratoAtivo,
+      contratoTexto,
+      contratoMensalidade,
+      contratoPrazoDias,
       expiraEm: new Date(Date.now() + (c.validadeDias ?? 7) * 86_400_000),
       ...criado,
     },

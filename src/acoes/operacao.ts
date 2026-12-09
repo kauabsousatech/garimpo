@@ -11,14 +11,14 @@ import { EnvioBloqueado, enviarMensagem } from "@/lib/conversa";
 import { db } from "@/lib/db";
 import { ehEtapa, ehMotivo } from "@/lib/etapas";
 import { criarNegocio, moverEtapa, registrarEvento } from "@/lib/negocios";
-import { gerarPrevia } from "@/lib/previas";
+import { editarPrevia, gerarPrevia } from "@/lib/previas";
 import { apagarBuscaDaMemoria, guardarBusca, ligarAchado } from "@/lib/achados";
 import { buscarPorNome, buscarPorTipo, FONTES_RASTRO, NOME_FONTE, type Lugar, type ProvedorRastroId, type ResultadoRastro } from "@/lib/rastro";
 import { temSiteProprio } from "@/lib/site";
 import { exigirUsuario } from "@/lib/sessao";
 import { normalizarNumero } from "@/lib/telefone";
 import { whatsapp } from "@/lib/whatsapp";
-import { publicarPrevia, tirarPreviaDoAr } from "@/lib/cloudflare-pages";
+import { publicarPrevia, publicarProducao, tirarPreviaDoAr } from "@/lib/cloudflare-pages";
 
 const eu = async () => {
   const u = await exigirUsuario();
@@ -140,6 +140,7 @@ export async function garimparAoRedor(p: PedidoRaio): Promise<ResultadoRaio> {
   try {
     const ja = await db.negocio.findMany({ where: { placeId: { not: null } }, select: { placeId: true }, take: 20, orderBy: { criadoEm: "desc" } });
     const res = await buscarPorTipo(termo, cidade, limite, ja.map((x) => x.placeId!), { semSite: !!p.semSite, perto: { lat, lng, raioKm } });
+    if (p.semSite) res.lugares = res.lugares.filter((l) => !temSiteProprio(l.site));
     const memoria = res.lugares.length ? await guardarBusca({ termo, cidade: `${raioKm} km de ${origem}`, modo: "raio", autor: u.nome, resultado: res }) : null;
     const avisos = Object.entries(res.erros).map(([f, e]) => `${NOME_FONTE[f] ?? f} falhou: ${e}`);
     if (res.parcial) avisos.push("O Rastro passou do tempo: veio só o que deu para pegar.");
@@ -450,6 +451,93 @@ export async function publicarPreviaNoPages(id: string, _?: Resultado, __?: Form
   }
 }
 
+/** Edita variáveis e/ou HTML personalizado de uma prévia existente. */
+export async function salvarEdicaoPrevia(id: string, _: Resultado, f: FormData): Promise<Resultado> {
+  const autor = await eu();
+  const valores: Record<string, string> = {};
+  for (const [k, v] of f.entries()) {
+    if (k.startsWith("v_")) {
+      const val = String(v).trim();
+      if (val) valores[k.slice(2)] = val;
+    }
+  }
+  const modoHtml = texto(f, "usarHtmlCustom") === "1";
+  const htmlCustom = modoHtml ? String(f.get("htmlCustom") ?? "") : null;
+  const republicar = f.get("republicar") === "1";
+  const republicarProducao = f.get("republicarProducao") === "1";
+  const estenderDias = Number(texto(f, "estenderDias")) || 0;
+  try {
+    const p = await editarPrevia(id, { valores, htmlCustom, estenderDias }, autor);
+    const partes: string[] = ["Prévia salva"];
+    if (republicar && p.linkPublico) {
+      const { link } = await publicarPrevia(id);
+      partes.push(`prévia atualizada (${link})`);
+    }
+    if (republicarProducao && p.projetoProducao) {
+      const resProd = await publicarProducao(id, {
+        projeto: p.projetoProducao,
+        dominio: p.dominioProducao || undefined,
+        seoTitulo: p.seoTitulo || undefined,
+        seoDescricao: p.seoDescricao || undefined,
+        incluirSchema: true,
+      });
+      await registrarEvento({
+        negocioId: p.negocioId,
+        ...autor,
+        tipo: "NOTA",
+        texto: `Site em produção atualizado após edição (${resProd.projeto}): ${resProd.link}`,
+      });
+      partes.push(`produção atualizada (${resProd.link})`);
+    }
+    const aviso = partes.length === 1 ? "Prévia atualizada." : `${partes.join(" · ")}.`;
+    revalidatePath(`/negocios/${p.negocioId}`);
+    revalidatePath("/previas");
+    return { ok: true, mensagem: aviso };
+  } catch (e) {
+    return falha(e);
+  }
+}
+
+/** Promove a prévia para um projeto separado de produção no Cloudflare Pages (SEO liberado). */
+export async function publicarPreviaEmProducao(id: string, _: Resultado, f: FormData): Promise<Resultado> {
+  const autor = await eu();
+  const projeto = texto(f, "projeto");
+  if (!projeto) return { ok: false, mensagem: "Informe o nome do projeto no Cloudflare Pages." };
+  const dominio = texto(f, "dominio");
+  const seoTitulo = texto(f, "seoTitulo");
+  const seoDescricao = texto(f, "seoDescricao");
+  const incluirSchema = f.get("incluirSchema") === "1";
+  const descartarPrevia = f.get("descartarPrevia") === "1";
+  try {
+    const res = await publicarProducao(id, {
+      projeto,
+      dominio: dominio || undefined,
+      seoTitulo: seoTitulo || undefined,
+      seoDescricao: seoDescricao || undefined,
+      incluirSchema,
+      descartarPrevia,
+    });
+    const p = await db.previa.findUnique({ where: { id }, select: { negocioId: true } });
+    if (p) {
+      await registrarEvento({
+        negocioId: p.negocioId,
+        ...autor,
+        tipo: "NOTA",
+        texto: `Site definitivo publicado no Cloudflare Pages (${res.projeto}): ${res.link}`,
+      });
+      revalidatePath(`/negocios/${p.negocioId}`);
+    }
+    revalidatePath("/previas");
+    return {
+      ok: true,
+      mensagem: res.avisoDominio ? `No ar em ${res.link}. ${res.avisoDominio}` : `Site definitivo no ar: ${res.link}`,
+      dados: { link: res.link, projeto: res.projeto },
+    };
+  } catch (e) {
+    return falha(e);
+  }
+}
+
 // ------------------------------------------------------------ Cobranças
 
 export async function novaCobranca(_: Resultado, f: FormData): Promise<Resultado> {
@@ -458,6 +546,11 @@ export async function novaCobranca(_: Resultado, f: FormData): Promise<Resultado
   const titulo = texto(f, "titulo");
   if (!titulo) return { ok: false, mensagem: "Diga o que está sendo cobrado." };
   if (!Number.isFinite(valor) || valor < 100) return { ok: false, mensagem: "Valor mínimo: R$ 1,00." };
+  const mensalRaw = texto(f, "mensalidade").replace(/\./g, "").replace(",", ".");
+  const mensalNum = mensalRaw ? Number(mensalRaw) : 0;
+  const contratoMensalidade = Number.isFinite(mensalNum) && mensalNum > 0 ? Math.round(mensalNum * 100) : null;
+  const contratoPrazoDias = Number(texto(f, "prazoDias")) || undefined;
+  const contratoAtivo = f.has("contratoCampo") ? f.get("contratoAtivo") === "on" : undefined;
   try {
     const c = await criarCobranca({
       titulo,
@@ -467,6 +560,9 @@ export async function novaCobranca(_: Resultado, f: FormData): Promise<Resultado
       nomeCliente: texto(f, "nomeCliente") || null,
       negocioId: texto(f, "negocioId") || null,
       validadeDias: Number(texto(f, "validade")) || 7,
+      contratoAtivo,
+      contratoMensalidade,
+      contratoPrazoDias,
     });
     revalidatePath("/cobrancas");
     if (c.negocioId) revalidatePath(`/negocios/${c.negocioId}`);

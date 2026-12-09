@@ -1,66 +1,34 @@
 ---
 name: 02-pesquisa-de-lead
-description: Executa pesquisa pré-abordagem em fontes públicas para qualquer tipo de empresa, profissional liberal ou conta grande (Whale Hunting), montando dossiê com decisor, gatilho de momento (trigger), custo atual do problema e lacuna verificada sem inventar dados. Use antes de abordar leads de ticket alto ou preparar reuniões.
+description: Pesquisa pré-abordagem em fontes públicas com filtro rápido de desqualificação (Anti-ICP) e dossiê mínimo de 6 campos antes do 1º toque, deixando dossiê profundo e Whale Hunting apenas após resposta humana. Use antes de abordar qualquer lead.
 ---
 
-# 02. Pesquisa de Lead e Caça a Contas Grandes
+# 02. Pesquisa de Lead e Filtro Anti-ICP
 
-Mensagem genérica é ignorada porque todo mundo percebe que foi disparada em massa. Esta skill garante que o operador entre na conversa com **fatos reais**, **decisor certo** e **motivo claro de "por que agora"**.
+Garante entrada na conversa com **fatos reais**, **decisor certo** e **zero desperdício de fila** com lead sem fit.
 
-## Ordens Diretas ao Agente
-1. **Nunca invente informação:** se não encontrou faturamento, tamanho de equipe, nome de sócio ou ferramenta usada, marque `[não verificado]`.
-2. **Separe fato de hipótese:** o que está escrito no site/vaga é fato; o que você deduz a partir disso é hipótese a ser confirmada com pergunta na conversa.
-3. **Nunca despeje o dossiê inteiro no lead:** use apenas **1 fato público óbvio** na abertura e guarde os demais pontos para a fase de diagnóstico (Skill `03`).
-4. **Mapeie quem assina o cheque:** em empresas maiores, falar com a pessoa errada atrasa semanas. Identifique o decisor antes de gastar o primeiro toque.
+## Referência sob demanda
+- Ler `references/protocolo-whale-e-ficha.md` para pesquisa aprofundada pós-resposta, mapeamento de decisor (Whale Hunting), cálculo de valor e modelo completo de ficha.
 
----
+## Ordens Diretas
+1. **Nunca invente dado:** sem evidência pública, marque `[não verificado]`.
+2. **Separe fato de hipótese:** o que está no site/perfil é fato; dedução vira pergunta na conversa.
+3. **Use só 1 fato na abertura:** guarde o resto para o diagnóstico (`03-negociacao-whatsapp`).
+4. **Dossiê profundo só após resposta humana:** antes do 1º toque, feche apenas o Dossiê Mínimo (6 campos).
 
-## 1. Protocolo de Pesquisa em 5 Minutos (Qualquer Negócio)
+## 1. Desqualificação Rápida (Anti-ICP — descartar ANTES de abordar)
+Não gaste cota de WhatsApp nem risco de bloqueio; descarte e marque `PERDIDO (anti-ICP)` quando ocorrer qualquer item:
+1. **Já tem site próprio moderno, rápido no celular e com agendamento/CTA WhatsApp claro** (sem lacuna real observável).
+2. **Franquia nacional / grande rede** cujo marketing é centralizado na matriz (sem autonomia local).
+3. **Negócio aparentemente inativo ou encerrado** (sem post, avaliação ou sinal de atividade há > 6 meses).
+4. **Sem canal viável:** apenas telefone fixo sem WhatsApp ou número inválido.
+5. **Bloqueado na governança (`06`):** nicho proibido, região bloqueada, concorrente ou já na `LISTA_NEGRA`.
 
-### Passo 1: Superfície Externa (O Que o Cliente Final Vê)
-Verifique rapidamente:
-- **Site / Landing Page:** existe domínio próprio? Carrega rápido no celular? A oferta principal fica clara nos primeiros 5 segundos sem rolar a tela? Existe caminho óbvio para comprar/agendar?
-- **Ficha de Mapa (Google Business Profile):** categoria correta, descrição preenchida, fotos reais recentes, link de site funcionando, volume e nota das avaliações.
-- **Reclamações Públicas (Google Reviews / Reclame Aqui / G2 / App Stores):** procure padrões repetidos em notas 1 a 3 estrelas (ex: *"demoram para responder no WhatsApp"*, *"site não funciona"*, *"preço confuso"*, *"atendimento desorganizado"*). Isso é ouro para abrir conversa sem atacar a empresa.
-
-### Passo 2: Sinais de Momento (Triggers de Compra)
-Procure pelo menos 1 sinal que mostre que a empresa está em movimento agora:
-- **Vagas abertas:** contratar vendedor, SDR, recepcionista, assistente ou dev indica gargalo operacional e orçamento disponível.
-- **Tráfego pago ativo:** se estão pagando anúncio e mandando o clique para uma página ruim ou para um WhatsApp sem triagem, estão queimando dinheiro todo dia.
-- **Expansão / Unidade nova / Rebranding:** momento clássico de troca de fornecedores e melhoria de processos.
-- **Mudança de liderança:** novo gerente, diretor ou sócio costuma querer mostrar resultado nos primeiros 90 dias.
-- **Lançamento recente:** produto, curso, unidade ou linha nova precisando de tração ou organização.
-
-### Passo 3: Mapeamento de Decisor (Contas Médias e Grandes / Whale Hunting)
-Em contas maiores, nunca trate todos os contatos igual:
-
-| Papel na Conta | Quem Costuma Ser | Como Abordar |
-| :--- | :--- | :--- |
-| **Decisor Econômico** | Sócio, CEO, Fundador, Diretor Financeiro, Profissional Titular | Fale de retorno financeiro, risco reduzido, tempo recuperado ou perda de receita. |
-| **Campeão Interno** | Gerente de Área, Coordenador, Head Comercial, Gestor de Operação | Fale de gargalo operacional do dia a dia, retrabalho e facilidade de implantação. |
-| **Gatekeeper (Filtro)** | Recepção, Secretária, SAC, Bot de triagem | Nunca faça pitch para gatekeeper. Seja educado, breve e peça apenas o nome/contato de quem cuida da área. |
-
----
-
-## 2. Cálculo Rápido de Valor na Conta Grande (Para Ancorar Preço Depois)
-Antes de abordar uma conta maior, estime com base em dados públicos (sem inventar):
-- **Quanto pagam hoje pelo problema (ou deixam na mesa):** ex. quantos atendimentos perdem por mês, quanto custa uma vaga aberta que você substitui/acelera, qual o valor médio de 1 cliente deles.
-- **Qual é o "Pedido Pequeno" (Porta de Entrada):** em conta grande, raramente se fecha o contrato anual no dia 1. Defina antes qual é o piloto/diagnóstico/entrega inicial de baixo atrito para entrar na empresa.
-
----
-
-## 3. Ficha Padronizada do Lead (Modelo de Saída)
-
-```markdown
-### Dossiê do Lead
-- **Lead / Empresa:** [Nome]
-- **Segmento / Porte Estimado:** [Nicho | Local / Regional / Nacional]
-- **Canal Principal + Reserva:** [Ex: WhatsApp direto | LinkedIn]
-- **Decisor Provável:** [Nome + Cargo, ou "[não verificado]"]
-- **Gatilho de Momento (Trigger):** [Fato público observado hoje]
-- **Lacuna Real Observada:** [O que está faltando ou vazando resultado]
-- **Custo Estimado da Lacuna:** [Impacto prático visível, sem chutar número privado]
-- **Gancho da 1ª Mensagem:** [1 frase direta ligando o gatilho à lacuna]
-- **Pedido Pequeno (Entrada):** [Próximo passo leve se responder]
-- **Checagem de Governança:** [OK / Bloqueado por região, nicho ou lista negra]
-```
+## 2. Dossiê Mínimo Antes da Abertura (6 Campos Obrigatórios)
+Não redija a 1ª mensagem sem fechar estes 6 campos:
+1. **Site ou bio:** existe domínio próprio? Para onde vai o link da bio?
+2. **Serviço principal:** o que vendem, em 1 frase, nas palavras deles.
+3. **Último sinal de atividade:** último post, avaliação recente, vaga aberta ou anúncio ativo.
+4. **Horário de atendimento:** define a melhor janela de envio.
+5. **Decisor provável:** nome ou cargo certo (em conta grande, abertura busca o decisor).
+6. **1 gatilho verificável:** o fato público que justifica falar hoje.

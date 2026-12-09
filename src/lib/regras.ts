@@ -29,9 +29,14 @@ export function respostaAutomatica(e: { texto: string; primeiraResposta: boolean
 }
 
 export function pedidoExplicito(corpo: string): "humano" | "parar" | null {
-  const t = normalizar(corpo);
+  const t = normalizar(corpo).trim();
   if (/\b(quero|preciso|posso|gostaria de)\b.{0,35}\b(falar|conversar)\b.{0,25}\b(humano|pessoa|atendente)\b|\b(atendimento humano|falar com humano)\b/.test(t)) return "humano";
-  if (/\b(nao (tenho|temos) interesse|sem interesse|pare de (me )?(mandar|enviar)|nao (me )?(mande|envie)|remova meu (numero|contato)|nao quero)\b/.test(t)) return "parar";
+  if (
+    /\b(nao (tenho|temos) interesse|sem interesse|par[ae] de (me )?(mandar|enviar|chamar|encher)|nao (me )?(mande|envie|chame|ligue)|remov[ae] meu (numero|contato)|(me )?tira(r)? (da lista|meu numero|meu contato)|descadastrar|sair da lista|me bloquei[ae]|nao quero (mais )?(receber|contato|mensagem|mensagens|falar|conversar))\b/.test(t) ||
+    /^(nao quero|nao tenho interesse|obrigado,? nao quero|nao,? obrigado)[.!?\s]*$/.test(t)
+  ) {
+    return "parar";
+  }
   return null;
 }
 

@@ -24,6 +24,9 @@ export const VARIAVEIS = [
   { id: "maps_link", rotulo: "Link do Google Maps", exemplo: "https://maps.google.com/?cid=..." },
   { id: "site", rotulo: "Site atual", exemplo: "https://..." },
   { id: "instagram", rotulo: "Instagram", exemplo: "@atelielume" },
+  { id: "instagram_link", rotulo: "Link do Instagram", exemplo: "https://instagram.com/atelielume" },
+  { id: "facebook", rotulo: "Facebook", exemplo: "/atelielume" },
+  { id: "facebook_link", rotulo: "Link do Facebook", exemplo: "https://facebook.com/atelielume" },
   { id: "foto", rotulo: "Foto (URL)", exemplo: "https://..." },
   { id: "iniciais", rotulo: "Iniciais", exemplo: "BZ" },
   { id: "ano", rotulo: "Ano atual", exemplo: String(new Date().getFullYear()) },
@@ -103,6 +106,8 @@ export function valoresDoNegocio(n: DadosNegocio): Record<string, string> {
     .slice(0, 2)
     .map((p) => p[0]!.toUpperCase())
     .join("");
+  const ig = (n.instagram ?? "").trim();
+  const igLink = ig ? (/^https?:\/\//i.test(ig) ? ig : `https://instagram.com/${ig.replace(/^@/, "")}`) : "";
   return {
     nome: n.nome,
     cidade: n.cidade ?? "",
@@ -116,7 +121,10 @@ export function valoresDoNegocio(n: DadosNegocio): Record<string, string> {
     avaliacoes: n.avaliacoes ? String(n.avaliacoes) : "",
     maps_link: n.linkMaps ?? "",
     site: n.site ?? "",
-    instagram: n.instagram ?? "",
+    instagram: ig,
+    instagram_link: igLink,
+    facebook: "",
+    facebook_link: "",
     foto: n.foto ?? "",
     iniciais: iniciais || n.nome.slice(0, 2).toUpperCase(),
     ano: String(new Date().getFullYear()),
